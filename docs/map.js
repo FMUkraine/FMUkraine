@@ -72,7 +72,7 @@ class Sky {
   /* which clubs have room for a crest and a name: the higher league first, none over another */
   layout() {
     const z = this.scale() / this.base, B = [], hit = b => B.some(q => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]), size = this.crestSize(); this.crW.fill(0); this.txW.fill(0); let n = 0;
-    const M = this.sel >= 0 ? [this.sel, ...this.mates] : [], own = this.mates || new Set();  // a chosen club and its rivals show their crests from any height
+    const M = this.sel >= 0 ? [this.sel, ...this.mates] : [...(this.mates || [])], own = this.mates || new Set();  // a chosen club and its rivals show their crests from any height
     for (const i of z > 2.6 ? [...M, ...ORDER] : M) {
       if (this.want[i] < .5 || this.crW[i] || this.txW[i]) continue; const [x, y] = this.px(i); if (x < -30 || x > this.W + 30 || y < -30 || y > this.H + 30) continue;
       const h = D.cl[i][CR] && (z > 3.6 || own.has(i)) ? size / 2 : 5, w = name(D.cl[i]).length * 3.4 + 5, big = [x - Math.max(w, h), y - h, x + Math.max(w, h), y + h + 16], small = [x - h, y - h, x + h, y + h];
@@ -137,6 +137,8 @@ class Sky {
     const Q = D.cl.map((c, j) => j).filter(j => D.cl[j][OB] === i && lv(D.cl[j]) > 3).map(j => PT[j]), x = Q.map(p => p[0]), y = Q.map(p => p[1]), a = Math.min(...x) - 14, b = Math.min(...y) - 14, w = Math.max(Math.max(...x) + 14 - a, 34), h = Math.max(Math.max(...y) + 14 - b, 34);
     this.wavesFrom([a + w / 2, b + h / 2]); this.fly(this.fit([a, b, w, h]));
   }
+  /* only these clubs shine, with their crests: the holders of the cups */
+  only(L) { this.drop(); this.ob = null; this.mates = new Set(L); this.paint(); this.wavesFrom(KYIV); this.fly(this.home); }
   drop() { this.sel = -1; this.arcs = []; this.mates = null; this.paint(); }
   /* a club: rings around it, trips to every rival of its league */
   choose(i, move) {
