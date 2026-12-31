@@ -219,7 +219,7 @@ function start() {
     document.documentElement.classList.add("tg"); tg.ready(); tg.expand(); tg.BackButton.onClick(back); paint(); tg.onEvent("themeChanged", () => { scheme(); paint(); });
     try { tg.isVersionAtLeast("6.9") && tg.CloudStorage.getItems(["mine", "lang"], (err, v) => { if (err || !v) return; const l = v.lang && T[v.lang] && v.lang !== lang, m = v.mine && v.mine !== mine; if (l) lang = v.lang; if (m) mine = v.mine; if (l || m && S.page === "home") draw(window.scrollY); }); } catch {}
   }
-  draw();
-  const first = (inTg && tg.initDataUnsafe.start_param || new URLSearchParams(location.search).get("startapp") || "").match(/^c_([0-9a-f]+)$/);
-  if (first) openClub(first[1]);
+  const ask = inTg && tg.initDataUnsafe.start_param || new URLSearchParams(location.search).get("startapp") || "", first = ask.match(/^c_([0-9a-f]+)$/);  // a link may open a page (?startapp=map) or a club (?startapp=c_...)
+  if (TABS.includes(ask)) S = {page: ask};
+  draw(); if (first) openClub(first[1]);
 }
