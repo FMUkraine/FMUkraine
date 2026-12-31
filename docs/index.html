@@ -3,20 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="dark light">
 <title>FM Україна</title>
 <meta name="description" content="Український футбол для Football Manager 27: клуби, ліги, карта.">
 <link rel="icon" href="img/logo.webp">
-<link rel="stylesheet" href="app.css">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script>
+(function () {  // light or dark before the first paint: Telegram says which, a browser follows the system
+  var w = window.Telegram && Telegram.WebApp, t = w && w.platform && w.platform !== "unknown", m = matchMedia("(prefers-color-scheme:light)");
+  window.scheme = function () { document.documentElement.classList.toggle("light", t ? w.colorScheme === "light" : m.matches); };
+  scheme(); t ? w.onEvent("themeChanged", scheme) : m.addEventListener("change", scheme);
+})();
+</script>
+<link rel="stylesheet" href="app.css?a88acde0">
 </head>
 <body>
+<header id="top"><button class="brand" data-tab="0"><img src="img/logo.webp" alt=""><b>FM Україна</b></button><div class="lang" role="group"><button data-lang="uk" aria-label="Українська">УКР</button><button data-lang="en" aria-label="English">ENG</button></div></header>
 <main id="view" aria-live="polite"></main>
 <nav id="tabs"></nav>
 <div id="shade" hidden></div>
 <section id="sheet" role="dialog" aria-modal="true" hidden></section>
 <noscript>Потрібен JavaScript.</noscript>
-<script src="data.js"></script>
-<script src="app.js"></script>
+<script src="data.js?75cb98f3"></script>
+<script src="app.js?fea2999d"></script>
+<script src="map.js?402b444c"></script>
+<script>start();</script>
 </body>
 </html>
