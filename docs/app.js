@@ -1,7 +1,7 @@
 "use strict";
 /* FM Україна, Telegram Mini App. No server and no tracking: clubs lie in data.js, the only things kept are the user's own club and language (cloud storage of Telegram or this browser).
    Order of the files: data.js, app.js (words, pages, clicks), map.js (everything drawn on a canvas), then start(). */
-const CFG = {channel: "https://t.me/ukrafm", app: "https://t.me/Fmua_bot?startapp=", release: null};  // release: link to the files once 0.1 is out
+const CFG = {channel: "https://t.me/ukrafm", app: "https://t.me/Fmua_bot?startapp=", release: "https://t.me/ukrafm/28"};  // release: link to the files once 0.1 is out
 const D = window.DATA, tg = window.Telegram && Telegram.WebApp, inTg = !!(tg && tg.platform && tg.platform !== "unknown");
 const [ID, UK, EN, OB, LG, TUK, TEN, SQ, CR, KIT, SHOT, LAT, LON, BORN, VEN, CAP, SURE, COL] = [...Array(18).keys()];
 const T = {
