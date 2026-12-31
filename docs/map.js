@@ -1,21 +1,21 @@
 "use strict";
-/* The night map, drawn on a canvas: the border draws itself, clubs light up from Kyiv outwards, a chosen club shows the trips of its league, near by the dots turn into crests.
-   Used three ways: the big map (live), the head of the first page (ambient), small still pictures of the editions (mini). app.js gives it D, ID..COL, lv, name. */
-const K = Math.cos(48.8 * Math.PI / 180), X = lon => (lon - 22) * K * 76, Y = lat => (52.6 - lat) * 76, FULL = [-14, -8, X(40.3) + 28, Y(44.2) + 20];
-const PT = D.cl.map(c => [X(c[LON]), Y(c[LAT])]), KYIV = [X(30.52), Y(50.45)], HUE = [[255, 213, 0], [104, 176, 255], [214, 228, 255]], group = v => v < 4 ? 0 : v < 6 ? 1 : 2, GR = D.cl.map(c => group(lv(c)));
-const ORDER = [...D.cl.keys()].sort((a, b) => lv(D.cl[a]) - lv(D.cl[b])), DRAW = ORDER.slice().reverse(), LAND = new Path2D("M" + D.line.map(([a, b]) => `${X(a).toFixed(1)} ${Y(b).toFixed(1)}`).join("L") + "Z");
-const LEN = D.line.reduce((s, p, i) => { const q = D.line[(i + 1) % D.line.length]; return s + Math.hypot(X(p[0]) - X(q[0]), Y(p[1]) - Y(q[1])); }, 0), CALM = matchMedia("(prefers-reduced-motion:reduce)").matches;
+/* The map on a canvas: the oblasts with their borders, a dot for every club, near by the dots turn into crests; a chosen club shows the trips of its league, a tap on an oblast opens it.
+   Used three ways: the big map (live), the head of the first page (still), small pictures of the editions (mini). app.js gives it D, ID..COL, lv, name. Nothing moves by itself: the loop sleeps until it is touched. */
+const K = Math.cos(48.8 * Math.PI / 180), X = lon => (lon - 22) * K * 76, Y = lat => (52.6 - lat) * 76, FULL = [X(21.95), Y(52.55), X(40.4) - X(21.95), Y(44.25) - Y(52.55)];
+const PT = D.cl.map(c => [X(c[LON]), Y(c[LAT])]), group = v => v < 4 ? 0 : v < 6 ? 1 : 2, GR = D.cl.map(c => group(lv(c))), HUE = ["#f5c518", "#7fb0ff", "#c9d3e6"];
+const ORDER = [...D.cl.keys()].sort((a, b) => lv(D.cl[a]) - lv(D.cl[b])), DRAW = ORDER.slice().reverse(), CALM = matchMedia("(prefers-reduced-motion:reduce)").matches;
+const line = L => L.map(([a, b]) => `${X(a).toFixed(1)} ${Y(b).toFixed(1)}`).join("L"), ways = L => new Path2D(L.map(q => "M" + line(q)).join(""));
+const REG = D.map.regions.map(([ob, uk, en, ring, [x, y]]) => ({ob, uk, en, ring: ring.map(([a, b]) => [X(a), Y(b)]), path: new Path2D("M" + line(ring) + "Z"), at: [X(x), Y(y)], n: ob < 0 ? 0 : D.cl.filter(c => c[OB] === ob && lv(c) > 3).length})), INNER = ways(D.map.inner), OUTER = ways(D.map.outer), MOST = Math.max(...REG.map(r => r.n));
 const km = (a, b) => { const r = Math.PI / 180, h = Math.sin((b[LAT] - a[LAT]) * r / 2) ** 2 + Math.cos(a[LAT] * r) * Math.cos(b[LAT] * r) * Math.sin((b[LON] - a[LON]) * r / 2) ** 2; return Math.round(12742 * Math.asin(Math.sqrt(h))); };
-const ease = {io: p => p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2, out: p => 1 - Math.pow(1 - p, 3), back: p => 1 + 2.7 * Math.pow(p - 1, 3) + 1.7 * Math.pow(p - 1, 2)}, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const ease = {io: p => p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2, out: p => 1 - Math.pow(1 - p, 3)}, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const inside = (R, x, y) => { let r = false; for (let i = 0, j = R.length - 1; i < R.length; j = i++) if ((R[i][1] > y) !== (R[j][1] > y) && x < (R[j][0] - R[i][0]) * (y - R[i][1]) / (R[j][1] - R[i][1]) + R[i][0]) r = !r; return r; };
 
-const LAMP = HUE.map(([r, g, b]) => {  // one lamp for each kind of club, drawn once
-  const c = document.createElement("canvas"), n = 96; c.width = c.height = n; const x = c.getContext("2d"), q = x.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
-  [[0, "#fff", 0], [.1, "", 1], [.165, "", 1], [.2, "", .3], [.42, "", .07], [.8, "", 0], [1, "", 0]].forEach(([p, w, a]) => q.addColorStop(p, w || `rgba(${r},${g},${b},${a})`)); x.fillStyle = q; x.fillRect(0, 0, n, n); return c;
-});
+const DOT = HUE.map(c => { const e = document.createElement("canvas"); e.width = e.height = 64; const x = e.getContext("2d"); x.beginPath(); x.arc(32, 32, 30, 0, 7); x.fillStyle = "rgba(8,13,26,.72)"; x.fill(); x.beginPath(); x.arc(32, 32, 23, 0, 7); x.fillStyle = c; x.fill(); return e; });
 const PICS = new Map(), pic = c => { let i = PICS.get(c[CR]); if (!i) { i = new Image(); i.src = `img/c/${c[CR]}.webp`; PICS.set(c[CR], i); } return i.complete && i.naturalWidth ? i : null; };
-
-/* the stitches of the project as a cloth on the land: two sizes that change over while the map comes nearer */
-const CLOTH = (() => { const c = document.createElement("canvas"); c.width = 56; c.height = 40; const x = c.getContext("2d"); STITCH.forEach((r, j) => [...r].forEach((q, i) => { if (THREAD[q]) { x.fillStyle = q === "o" ? "#ffd500" : "#cfe0ff"; x.fillRect(i * 4, 2 + j * 4, 3.2, 3.2); } })); return x.createPattern(c, "repeat"); })();
+const land = (g, s, lit = () => 0) => {  // the oblasts, a little stronger where there are more clubs
+  for (const r of REG) { const l = lit(r); g.fillStyle = `rgba(104,146,226,${(.07 + .17 * Math.sqrt(r.n / MOST) + .2 * l).toFixed(3)})`; g.fill(r.path); }
+  g.lineJoin = "round"; g.lineWidth = .9 / s; g.strokeStyle = "rgba(196,212,244,.3)"; g.stroke(INNER); g.lineWidth = 1.5 / s; g.strokeStyle = "rgba(214,226,250,.8)"; g.stroke(OUTER);
+};
 
 /* the smooth flight of van Wijk and Nuij: up, across and down, the longer the way the higher */
 function flight(a, b) {
@@ -27,47 +27,41 @@ function flight(a, b) {
 
 class Sky {
   constructor(cv, o = {}) {
-    const n = D.cl.length; Object.assign(this, {cv, o, g: cv.getContext("2d"), a: new Float32Array(n).fill(1), want: new Float32Array(n).fill(1), cr: new Float32Array(n), tx: new Float32Array(n), crW: new Uint8Array(n), txW: new Uint8Array(n), near: new Set(), arcs: [], keys: [1, 1, 1], ob: null, sel: -1, selT: 0, P: new Map(), vel: null, busy: 0, last: 0, laid: 0, waveT: 0, waveC: KYIV});
-    this.t0 = performance.now(); this.wait = D.cl.map((c, i) => CALM ? -9e3 : 380 + Math.hypot(PT[i][0] - KYIV[0], PT[i][1] - KYIV[1]) * 1.9 + (i * 7919 % 97) * 3);
-    this.dist = PT.map(p => Math.hypot(p[0] - KYIV[0], p[1] - KYIV[1])); this.nextWave = this.t0 + 3400; this.nextStar = this.t0 + 2600;
+    const n = D.cl.length; Object.assign(this, {cv, o, g: cv.getContext("2d"), a: new Float32Array(n).fill(1), want: new Float32Array(n).fill(1), cr: new Float32Array(n), tx: new Float32Array(n), crW: new Uint8Array(n), txW: new Uint8Array(n), near: new Set(), arcs: [], keys: [1, 1, 1], ob: null, over: null, lit: new Float32Array(REG.length), sel: -1, P: new Map(), vel: null, busy: 0, last: 0, laid: 0});
+    this.t0 = performance.now(); const w = FULL[2]; this.wait = PT.map(p => CALM ? -9e3 : 120 + (p[0] - FULL[0]) / w * 520);
     this.ro = new ResizeObserver(() => this.size()); this.ro.observe(cv);
     this.io = new IntersectionObserver(e => { this.seen = e[e.length - 1].isIntersecting; if (this.seen) this.wake(); }); this.io.observe(cv);
-    this.size(); if (o.live) this.hands();
+    this.size(); this.stir(1500); if (o.live) this.hands();
   }
   size() {
     const W = this.cv.clientWidth, H = this.cv.clientHeight; if (!W || !H) return;
     this.W = W; this.H = H; this.d = Math.min(devicePixelRatio || 1, 2); this.cv.width = W * this.d; this.cv.height = H * this.d;
-    const q = this.o.area ? this.o.area(W, H) : [0, 0, W, H]; this.org = [q[0] + q[2] / 2, q[1] + q[3] / 2]; this.room = q;
+    const q = this.o.area ? this.o.area(W, H) : [6, 6, W - 12, H - 12]; this.org = [q[0] + q[2] / 2, q[1] + q[3] / 2]; this.room = q;
     this.home = this.fit(FULL); this.base = this.scale(this.home); if (!this.view || !this.o.live) this.view = this.home.slice(); this.view[2] = Math.min(this.view[2], this.home[2]); this.stir(); this.draw(performance.now());
   }
   fit([x, y, w, h]) { const q = this.room, s = Math.min(q[2] / w, q[3] / h); return [x + w / 2, y + h / 2, Math.min(this.W, this.H) / s]; }
   scale(v = this.view) { return Math.min(this.W, this.H) / v[2]; }
   px(i) { const s = this.scale(); return [(PT[i][0] - this.view[0]) * s + this.org[0], (PT[i][1] - this.view[1]) * s + this.org[1]]; }
+  world([px, py]) { const s = this.scale(); return [(px - this.org[0]) / s + this.view[0], (py - this.org[1]) / s + this.view[1]]; }
   stir(ms = 700) { this.busy = Math.max(this.busy, performance.now() + ms); this.wake(); }
   wake() { if (!this.run && this.seen !== false) { this.run = true; requestAnimationFrame(t => this.tick(t)); } }
   tick(now) {
-    if (!this.cv.isConnected) { this.ro.disconnect(); this.io.disconnect(); this.run = false; clearTimeout(this.tourT); return; }
-    if (!this.seen || CALM && now > this.busy) { this.run = false; return; }
-    const idle = now > this.busy && !this.fl && !this.vel && !this.zt && !this.P.size && now - this.t0 > 2600;
-    if (!idle || now - this.last > 40) { this.move(now, Math.min(60, now - this.last || 16)); this.draw(now); this.last = now; }
-    requestAnimationFrame(t => this.tick(t));
+    if (!this.cv.isConnected) { this.ro.disconnect(); this.io.disconnect(); this.run = false; return; }
+    if (this.seen === false || now > this.busy && !this.fl && !this.vel && !this.zt && !this.P.size) { this.run = false; return; }
+    this.move(now, Math.min(60, now - this.last || 16)); this.draw(now); this.last = now; requestAnimationFrame(t => this.tick(t));
   }
   move(now, dt) {
-    if (this.fl) { const p = Math.min(1, (now - this.fl.t0) / this.fl.ms); this.view = this.fl.f.at(ease.io(p)); if (p >= 1) { const f = this.fl.then; this.fl = null; this.busy = now + 900; f && f(); } }
-    if (this.vel) { const s = this.scale(); this.view[0] -= this.vel[0] * dt / s; this.view[1] -= this.vel[1] * dt / s; const k = Math.exp(-dt / 230); this.vel = this.vel.map(v => v * k); if (Math.hypot(...this.vel) < .012) { this.vel = null; this.busy = now + 700; } this.hold(); }
-    if (this.zt) { const s = this.scale(), n = s + (this.zt - s) * (1 - Math.exp(-dt / 75)); this.zoomTo(n, this.za); if (Math.abs(this.zt / n - 1) < .004) { this.zt = 0; this.busy = now + 700; } }
-    const k = 1 - Math.exp(-dt / 130);
+    if (this.fl) { const p = Math.min(1, (now - this.fl.t0) / this.fl.ms); this.view = this.fl.f.at(ease.io(p)); if (p >= 1) { this.fl = null; this.stir(700); } }
+    if (this.vel) { const s = this.scale(); this.view[0] -= this.vel[0] * dt / s; this.view[1] -= this.vel[1] * dt / s; const k = Math.exp(-dt / 230); this.vel = this.vel.map(v => v * k); if (Math.hypot(...this.vel) < .012) { this.vel = null; this.stir(600); } this.hold(); }
+    if (this.zt) { const s = this.scale(), n = s + (this.zt - s) * (1 - Math.exp(-dt / 75)); this.zoomTo(n, this.za); if (Math.abs(this.zt / n - 1) < .004) { this.zt = 0; this.stir(600); } }
+    const k = 1 - Math.exp(-dt / 110);
     for (let i = 0; i < this.a.length; i++) if (this.a[i] !== this.want[i]) { this.a[i] += (this.want[i] - this.a[i]) * k; if (Math.abs(this.a[i] - this.want[i]) < .01) this.a[i] = this.want[i]; }
-    if (this.o.live && now - this.laid > 110 && (now < this.busy || this.fl || this.vel || this.zt || this.P.size)) { this.layout(); this.laid = now; }
+    REG.forEach((r, i) => { const w = r.ob >= 0 && r.ob === this.ob ? 1 : r === this.over ? .5 : 0; this.lit[i] += (w - this.lit[i]) * k; });
+    if (this.o.live && now - this.laid > 100) { this.layout(); this.laid = now; }
     for (const i of this.near) { this.cr[i] += (this.crW[i] - this.cr[i]) * k; this.tx[i] += (this.txW[i] - this.tx[i]) * k; if (!this.crW[i] && !this.txW[i] && this.cr[i] + this.tx[i] < .03) { this.cr[i] = this.tx[i] = 0; this.near.delete(i); } }
-    if (!CALM && now > this.nextWave) { this.waveT = now; this.nextWave = now + 7600; }
-    if (!CALM && !this.o.live && now > this.nextStar) { this.star(now); this.nextStar = now + 1500; }
-    this.arcs = this.arcs.filter(a => a.keep || now - a.t0 < a.ms + 700);
   }
-  /* the first page: a light flies from a club to another club of its league */
-  star(now) { const c = D.cl[Math.random() * D.cl.length | 0], L = of(LG, c[LG]).filter(q => q !== c); if (!L.length) return; const b = L[Math.random() * L.length | 0]; this.arcs.push({a: D.cl.indexOf(c), b: D.cl.indexOf(b), t0: now, ms: 1500, hue: HUE[GR[D.cl.indexOf(c)]]}); }
   hold() { this.view[0] = clamp(this.view[0], FULL[0], FULL[0] + FULL[2]); this.view[1] = clamp(this.view[1], FULL[1], FULL[1] + FULL[3]); }
-  zoomTo(s, [px, py]) { s = clamp(s, this.base, this.base * 34); const o = this.scale(), x = (px - this.org[0]) / o + this.view[0], y = (py - this.org[1]) / o + this.view[1]; this.view = [x - (px - this.org[0]) / s, y - (py - this.org[1]) / s, Math.min(this.W, this.H) / s]; this.hold(); }
+  zoomTo(s, p) { s = clamp(s, this.base, this.base * 34); const [x, y] = this.world(p); this.view = [x - (p[0] - this.org[0]) / s, y - (p[1] - this.org[1]) / s, Math.min(this.W, this.H) / s]; this.hold(); }
 
   /* which clubs have room for a crest and a name: the higher league first, none over another */
   layout() {
@@ -75,114 +69,106 @@ class Sky {
     const M = this.sel >= 0 ? [this.sel, ...this.mates] : [...(this.mates || [])], own = this.mates || new Set();  // a chosen club and its rivals show their crests from any height
     for (const i of z > 2.6 ? [...M, ...ORDER] : M) {
       if (this.want[i] < .5 || this.crW[i] || this.txW[i]) continue; const [x, y] = this.px(i); if (x < -30 || x > this.W + 30 || y < -30 || y > this.H + 30) continue;
-      const h = D.cl[i][CR] && (z > 3.6 || own.has(i)) ? size / 2 : 5, w = name(D.cl[i]).length * 3.4 + 5, big = [x - Math.max(w, h), y - h, x + Math.max(w, h), y + h + 16], small = [x - h, y - h, x + h, y + h];
-      if (!hit(big)) { B.push(big); this.txW[i] = 1; this.crW[i] = h > 5 ? 1 : 0; } else if (h > 5 && !hit(small)) { B.push(small); this.crW[i] = 1; } else continue;
+      const h = D.cl[i][CR] && (z > 3.6 || own.has(i)) ? size / 2 : 4, w = name(D.cl[i]).length * 3.4 + 5, big = [x - Math.max(w, h), y - h, x + Math.max(w, h), y + h + 16], small = [x - h, y - h, x + h, y + h];
+      if (!hit(big)) { B.push(big); this.txW[i] = 1; this.crW[i] = h > 4 ? 1 : 0; } else if (h > 4 && !hit(small)) { B.push(small); this.crW[i] = 1; } else continue;
       this.near.add(i); if (this.crW[i]) pic(D.cl[i]); if (++n > 70) break;
     }
   }
   crestSize() { return clamp(15 + this.scale() / this.base * 1.5, 20, 44); }
 
   draw(now) {
-    const {g, d, W, H, view: v} = this; if (!W) return; const s = this.scale(), z = s / this.base, el = now - this.t0;
-    g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H);
-    // the country: the border draws itself, then the inside fills
-    const p = CALM ? 1 : ease.io(clamp(el / 1500, 0, 1)), fill = CALM ? 1 : clamp((el - 700) / 1100, 0, 1);
-    g.setTransform(d * s, 0, 0, d * s, d * (this.org[0] - v[0] * s), d * (this.org[1] - v[1] * s));
-    if (fill) { const q = g.createLinearGradient(0, 0, 0, Y(44.4)); q.addColorStop(0, `rgba(64,136,255,${.46 * fill})`); q.addColorStop(.5, `rgba(44,98,222,${.32 * fill})`); q.addColorStop(1, `rgba(255,205,40,${.27 * fill})`); g.fillStyle = q; g.fill(LAND); }
-    if (z > 1.3 && this.o.live) { const l = Math.log2(z), o = Math.floor(l), f = l - o, al = .1 * clamp((z - 1.3) / 2, 0, 1); for (const [n, w] of [[o, 1 - f], [o + 1, f]]) { const u = .9 / this.base / Math.pow(2, n); CLOTH.setTransform(new DOMMatrix([u, 0, 0, u, 0, 0])); g.globalAlpha = al * w; g.fillStyle = CLOTH; g.fill(LAND); } g.globalAlpha = 1; }
-    g.lineJoin = "round"; if (p < 1) g.setLineDash([LEN * p, LEN]);
-    for (const [w, a] of [[9, .06], [4.5, .13], [1.5, .85]]) { g.lineWidth = w / s; g.strokeStyle = `rgba(136,186,255,${a})`; g.stroke(LAND); } g.setLineDash([]);
+    const {g, d, W, H, view: v} = this; if (!W) return; const s = this.scale(), z = s / this.base, el = now - this.t0, body = getComputedStyle(document.body).fontFamily;
+    g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H); g.globalAlpha = CALM ? 1 : ease.out(clamp(el / 500, 0, 1));
+    g.setTransform(d * s, 0, 0, d * s, d * (this.org[0] - v[0] * s), d * (this.org[1] - v[1] * s)); land(g, s, r => this.lit[REG.indexOf(r)]);
+    if (this.ob != null) { const r = REG.find(q => q.ob === this.ob); if (r) { g.lineWidth = 2 / s; g.strokeStyle = "rgba(245,197,24,.95)"; g.stroke(r.path); } }
     g.setTransform(d, 0, 0, d, 0, 0);
-    // trips of the league and flying lights
+    // names of the oblasts while there is room for them
+    const names = this.o.live ? clamp((z - 1.3) / .4, 0, 1) * clamp((5.2 - z) / 1.2, 0, 1) : 0;
+    if (names > .02 && !this.mates) { g.textAlign = "center"; g.textBaseline = "middle"; g.font = `600 11.5px ${body}`; for (const r of REG) { if (this.ob != null && r.ob !== this.ob) continue; const x = (r.at[0] - v[0]) * s + this.org[0], y = (r.at[1] - v[1]) * s + this.org[1]; g.globalAlpha = names * .62; g.fillStyle = "#dfe7f7"; g.fillText(lang === "uk" ? r.uk : r.en, x, y); } }
     for (const a of this.arcs) this.arc(a, now);
-    // lamps
-    const r0 = Math.pow(z, .17) * clamp(Math.sqrt(this.base / .42), .8, 1.55), wave = this.waveT ? (now - this.waveT) * .42 : -1e3;
+    const r0 = Math.pow(z, .2) * clamp(Math.sqrt(this.base / .42), .85, 1.5);
     for (const i of DRAW) {
-      const al = this.a[i]; if (al < .02) continue; const t = (el - this.wait[i]) / 520; if (t <= 0) continue; const x = (PT[i][0] - v[0]) * s + this.org[0], y = (PT[i][1] - v[1]) * s + this.org[1]; if (x < -40 || x > W + 40 || y < -40 || y > H + 40) continue;
-      const q = (this.dist[i] - wave) / 26, hit = q > -2.5 && q < 2.5 ? Math.exp(-q * q) : 0, k = t < 1 ? ease.back(t) : 1, tw = CALM ? 1 : .84 + .16 * Math.sin(now / 780 + i * 2.4), gr = GR[i];
-      const r = [2.7, 2.05, 1.5][gr] * r0 * k * (1 + hit * .8) * 6 * (1 - this.cr[i] * .55) * (t < 1 ? 1 + (1 - t) * 1.3 : 1); g.globalAlpha = Math.min(1, al * tw * (gr === 2 ? .82 : 1) * (1 + hit)); g.drawImage(LAMP[gr], x - r, y - r, r * 2, r * 2);
+      const al = this.a[i]; if (al < .02) continue; const t = (el - this.wait[i]) / 320; if (t <= 0) continue; const x = (PT[i][0] - v[0]) * s + this.org[0], y = (PT[i][1] - v[1]) * s + this.org[1]; if (x < -20 || x > W + 20 || y < -20 || y > H + 20) continue;
+      const r = [3.7, 2.8, 2.1][GR[i]] * r0 * (t < 1 ? ease.out(t) : 1) * (1 - this.cr[i] * .7); g.globalAlpha = al * (GR[i] === 2 ? .9 : 1); g.drawImage(DOT[GR[i]], x - r, y - r, r * 2, r * 2);
     }
-    // near by: crests and names
-    if (this.near.size) {
-      const size = this.crestSize(); g.textAlign = "center"; g.textBaseline = "top"; g.font = `500 ${clamp(10.5 + z * .1, 11, 13)}px ${getComputedStyle(document.body).fontFamily}`; g.lineJoin = "round";
+    if (this.near.size) {  // near by: crests and names
+      const size = this.crestSize(); g.textAlign = "center"; g.textBaseline = "top"; g.font = `500 ${clamp(10.5 + z * .1, 11, 13)}px ${body}`; g.lineJoin = "round";
       for (const i of this.near) {
-        const [x, y] = this.px(i), c = D.cl[i], im = this.cr[i] > .02 && pic(c), al = this.a[i]; let h = 5;
-        if (im) { const k = size * (.55 + .45 * this.cr[i]) * (i === this.sel ? 1.35 : 1) / Math.max(im.naturalWidth, im.naturalHeight), w = im.naturalWidth * k, e = im.naturalHeight * k; g.globalAlpha = this.cr[i] * al; g.shadowColor = "rgba(2,6,22,.75)"; g.shadowBlur = 8 * d; g.drawImage(im, x - w / 2, y - e / 2, w, e); g.shadowBlur = 0; h = e / 2; } else if (this.crW[i]) this.busy = Math.max(this.busy, now + 200);
-        if (this.tx[i] > .02) { g.globalAlpha = this.tx[i] * al; g.strokeStyle = "rgba(6,13,38,.85)"; g.lineWidth = 3; g.fillStyle = i === this.sel ? "#ffd500" : "#e6eeff"; const n = name(c); g.strokeText(n, x, y + h + 3); g.fillText(n, x, y + h + 3); }
+        const [x, y] = this.px(i), c = D.cl[i], im = this.cr[i] > .02 && pic(c), al = this.a[i]; let h = 4;
+        if (im) { const k = size * (.7 + .3 * this.cr[i]) * (i === this.sel ? 1.3 : 1) / Math.max(im.naturalWidth, im.naturalHeight), w = im.naturalWidth * k, e = im.naturalHeight * k; g.globalAlpha = this.cr[i] * al; g.drawImage(im, x - w / 2, y - e / 2, w, e); h = e / 2; } else if (this.crW[i]) this.stir(200);
+        if (this.tx[i] > .02) { g.globalAlpha = this.tx[i] * al; g.strokeStyle = "rgba(10,15,28,.9)"; g.lineWidth = 3; g.fillStyle = i === this.sel ? "#f5c518" : "#eef2fa"; const n = name(c); g.strokeText(n, x, y + h + 3); g.fillText(n, x, y + h + 3); }
       }
     }
+    const r = this.o.live && (this.over || this.ob != null && REG.find(q => q.ob === this.ob));  // what is under the mouse or open now
+    if (r) { g.globalAlpha = 1; g.textAlign = "left"; g.textBaseline = "alphabetic"; g.fillStyle = "#f1f4fa"; g.font = `600 17px ${getComputedStyle(document.querySelector("h2") || document.body).fontFamily}`; g.fillText(lang === "uk" ? r.uk : r.en, 16, 28); g.fillStyle = "#8f9ab2"; g.font = `400 13px ${body}`; g.fillText(r.ob < 0 ? "" : t("clubs")(r.n), 16, 47); }
+    if (this.sel >= 0) { const [x, y] = this.px(this.sel); g.globalAlpha = 1; g.beginPath(); g.arc(x, y, this.crW[this.sel] ? this.crestSize() * .82 : 9, 0, 7); g.lineWidth = 1.8; g.strokeStyle = "#f5c518"; g.stroke(); }
     g.globalAlpha = 1;
-    if (this.sel >= 0) { const [x, y] = this.px(this.sel), e = (now - this.selT) / 1900; for (let k = 0; k < 3; k++) { const f = CALM ? (k + 1) / 3.5 : (e + k / 3) % 1; if (!CALM && e < k / 3 && e < 1 && f > e) continue; g.beginPath(); g.arc(x, y, 9 + f * 34, 0, 7); g.lineWidth = 2.2 * (1 - f) + .3; g.strokeStyle = `rgba(255,213,0,${.9 * (1 - f)})`; g.stroke(); } }
   }
+  /* the way to a rival: a thin line that draws itself once */
   arc(a, now) {
-    const {g} = this, [x0, y0] = this.px(a.a), [x1, y1] = this.px(a.b), len = Math.hypot(x1 - x0, y1 - y0); if (len < 3) return; const e = (now - a.t0) / a.ms; if (e <= 0) return;
-    const mx = (x0 + x1) / 2 + (y1 - y0) * .16 * Math.sign(x0 - x1 || 1), my = (y0 + y1) / 2 - Math.abs(x1 - x0) * .16 - 6, at = t => { const u = 1 - t; return [u * u * x0 + 2 * u * t * mx + t * t * x1, u * u * y0 + 2 * u * t * my + t * t * y1]; }, [r, gg, b] = a.hue, N = clamp(Math.round(len / 9), 12, 40);
-    const piece = (f, t, al, w) => { g.beginPath(); for (let k = 0; k <= N; k++) { const q = at(f + (t - f) * k / N); k ? g.lineTo(...q) : g.moveTo(...q); } g.lineWidth = w; g.strokeStyle = `rgba(${r},${gg},${b},${al})`; g.stroke(); };
-    g.lineCap = "round";
-    if (a.keep) {
-      const p = ease.out(Math.min(1, e)); piece(0, p, .4, 1.3); if (CALM) return;
-      const c = e < 1 ? p : ((now - a.t0) / 2600 + a.b * .37) % 1; piece(Math.max(0, c - .16), c, .9, 2.2); const [x, y] = at(c); g.globalAlpha = 1; g.drawImage(LAMP[0], x - 11, y - 11, 22, 22);
-    } else {
-      const p = ease.io(Math.min(1, e)), tail = Math.max(0, p - .3 + Math.max(0, e - 1) * .9), fade = clamp(1 - (e - 1) * 2.2, 0, 1); if (tail < p) piece(tail, p, .75 * fade, 1.7);
-      if (e < 1) { const [x, y] = at(p); g.drawImage(LAMP[a.hue === HUE[0] ? 0 : a.hue === HUE[1] ? 1 : 2], x - 12, y - 12, 24, 24); } else { const f = clamp((e - 1) * 2.2, 0, 1); g.beginPath(); g.arc(x1, y1, 3 + f * 15, 0, 7); g.lineWidth = 1.5; g.strokeStyle = `rgba(${r},${gg},${b},${.8 * (1 - f)})`; g.stroke(); }
-    }
+    const {g} = this, [x0, y0] = this.px(a.a), [x1, y1] = this.px(a.b), len = Math.hypot(x1 - x0, y1 - y0), p = CALM ? 1 : ease.out(clamp((now - a.t0) / 620, 0, 1)); if (len < 3 || p <= 0) return;
+    const mx = (x0 + x1) / 2 + (y1 - y0) * .12 * Math.sign(x0 - x1 || 1), my = (y0 + y1) / 2 - Math.abs(x1 - x0) * .12 - 4, N = clamp(Math.round(len / 9), 12, 40); g.beginPath();
+    for (let k = 0; k <= N; k++) { const t = p * k / N, u = 1 - t, q = [u * u * x0 + 2 * u * t * mx + t * t * x1, u * u * y0 + 2 * u * t * my + t * t * y1]; k ? g.lineTo(...q) : g.moveTo(...q); }
+    g.globalAlpha = 1; g.lineWidth = 1.4; g.strokeStyle = "rgba(245,197,24,.62)"; g.stroke();
   }
 
   // ---- what the page asks for
-  fly(to, then) { this.vel = null; this.zt = 0; const f = flight(this.view, to); this.fl = {f, t0: performance.now(), ms: CALM ? 1 : clamp(f.S * 620, 520, 2300), then}; this.wake(); }
-  paint() { this.want.forEach((_, i) => this.want[i] = !this.keys[GR[i]] && i !== this.sel ? 0 : this.ob != null && D.cl[i][OB] !== this.ob ? .14 : this.mates && !this.mates.has(i) ? .28 : 1); this.stir(900); }
-  wavesFrom(c) { this.waveC = c; this.dist = PT.map(p => Math.hypot(p[0] - c[0], p[1] - c[1])); this.waveT = performance.now() + 250; this.nextWave = this.waveT + 7600; }
+  fly(to) { this.vel = null; this.zt = 0; const f = flight(this.view, to); this.fl = {f, t0: performance.now(), ms: CALM ? 1 : clamp(f.S * 520, 420, 1700)}; this.wake(); }
+  paint() { this.want.forEach((_, i) => this.want[i] = !this.keys[GR[i]] && i !== this.sel ? 0 : this.ob != null && D.cl[i][OB] !== this.ob ? .16 : this.mates && !this.mates.has(i) ? .3 : 1); this.stir(900); }
   region(i) {
-    this.ob = i; this.drop(); if (i == null) { this.wavesFrom(KYIV); return this.fly(this.home); }
-    const Q = D.cl.map((c, j) => j).filter(j => D.cl[j][OB] === i && lv(D.cl[j]) > 3).map(j => PT[j]), x = Q.map(p => p[0]), y = Q.map(p => p[1]), a = Math.min(...x) - 14, b = Math.min(...y) - 14, w = Math.max(Math.max(...x) + 14 - a, 34), h = Math.max(Math.max(...y) + 14 - b, 34);
-    this.wavesFrom([a + w / 2, b + h / 2]); this.fly(this.fit([a, b, w, h]));
+    this.drop(); this.ob = i; this.paint(); if (i == null) return this.fly(this.home);
+    const r = REG.find(q => q.ob === i), P = r ? r.ring : D.cl.map((c, j) => j).filter(j => D.cl[j][OB] === i).map(j => PT[j]), x = P.map(p => p[0]), y = P.map(p => p[1]), a = Math.min(...x) - 8, b = Math.min(...y) - 8;
+    this.fly(this.fit([a, b, Math.max(...x) + 8 - a, Math.max(...y) + 8 - b]));
   }
-  /* only these clubs shine, with their crests: the holders of the cups */
-  only(L) { this.drop(); this.ob = null; this.mates = new Set(L); this.paint(); this.wavesFrom(KYIV); this.fly(this.home); }
+  /* only these clubs stand out, with their crests: the holders of the cups */
+  only(L) { this.drop(); this.ob = null; this.mates = new Set(L); this.paint(); this.fly(this.home); }
   drop() { this.sel = -1; this.arcs = []; this.mates = null; this.paint(); }
-  /* a club: rings around it, trips to every rival of its league */
+  /* a club: its rivals and the way to every one of them */
   choose(i, move) {
-    const now = performance.now(), L = D.cl.map((c, j) => j).filter(j => j !== i && D.cl[j][LG] === D.cl[i][LG]); this.sel = i; this.selT = now; this.mates = new Set([i, ...L]); if (this.ob != null && D.cl[i][OB] !== this.ob) this.ob = null;
-    const far = L.map(j => [j, km(D.cl[i], D.cl[j])]).sort((a, b) => a[1] - b[1]); this.arcs = far.map(([j], n) => ({a: i, b: j, keep: true, t0: now + (move ? 500 : 120) + n * 70, ms: 900, hue: HUE[0]})); this.paint();
+    const now = performance.now(), L = D.cl.map((c, j) => j).filter(j => j !== i && D.cl[j][LG] === D.cl[i][LG]); this.sel = i; this.mates = new Set([i, ...L]); if (this.ob != null && D.cl[i][OB] !== this.ob) this.ob = null;
+    const far = L.map(j => [j, km(D.cl[i], D.cl[j])]).sort((a, b) => a[1] - b[1]); this.arcs = far.map(([j], n) => ({a: i, b: j, t0: now + (move ? 420 : 60) + n * 30})); this.paint(); this.stir(2200);
     if (move) {  // the whole league in sight, above the card at the bottom
-      const Q = [i, ...L].map(j => PT[j]), x = Q.map(p => p[0]), y = Q.map(p => p[1]), a = Math.min(...x), b = Math.min(...y), w = Math.max(Math.max(...x) - a, 24), h = Math.max(Math.max(...y) - b, 24), top = 34, low = 196, s = clamp(Math.min(this.W * .76 / w, (this.H - top - low) / h), this.base, this.base * 14);
+      const Q = [i, ...L].map(j => PT[j]), x = Q.map(p => p[0]), y = Q.map(p => p[1]), a = Math.min(...x), b = Math.min(...y), w = Math.max(Math.max(...x) - a, 24), h = Math.max(Math.max(...y) - b, 24), top = 34, low = 176, s = clamp(Math.min(this.W * .76 / w, (this.H - top - low) / h), this.base, this.base * 14);
       this.fly([a + (Math.max(...x) - a) / 2, b + (Math.max(...y) - b) / 2 + (low - top) / 2 / s, Math.min(this.W, this.H) / s]);
     }
     return far;
   }
   zoomBy(k) { this.fl = null; this.zt = clamp((this.zt || this.scale()) * k, this.base, this.base * 34); this.za = this.org; this.wake(); }
+  under(p) { const [x, y] = this.world(p); return REG.find(r => inside(r.ring, x, y) && r.ob >= 0 && (r.uk !== "Київська" || !inside(REG.find(q => q.uk === "Київ").ring, x, y))) || null; }
   hands() {
     const c = this.cv, at = e => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }, two = () => { const [a, b] = [...this.P.values()]; return [Math.hypot(a[0] - b[0], a[1] - b[1]), [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]]; }; let moved = 0, tap = 0, when = 0;
     const pan = (dx, dy) => { const s = this.scale(); this.view[0] -= dx / s; this.view[1] -= dy / s; this.hold(); };
-    c.onpointerdown = e => { this.o.touch && this.o.touch(); this.fl = null; this.vel = null; this.zt = 0; c.setPointerCapture(e.pointerId); this.P.set(e.pointerId, at(e)); if (this.P.size === 1) moved = 0; this.speed = [0, 0]; when = e.timeStamp; this.wake(); };
+    const club = p => { let j = -1, m = 24; for (let i = 0; i < PT.length; i++) { if (this.want[i] < .12) continue; const [x, y] = this.px(i), q = Math.hypot(x - p[0], y - p[1]) + GR[i] * 2 + (this.crW[i] ? -6 : 0); if (q < m) { m = q; j = i; } } return j; };
+    c.onpointerdown = e => { this.fl = null; this.vel = null; this.zt = 0; c.setPointerCapture(e.pointerId); this.P.set(e.pointerId, at(e)); if (this.P.size === 1) moved = 0; this.speed = [0, 0]; when = e.timeStamp; this.wake(); };
     c.onpointermove = e => {
-      if (!this.P.has(e.pointerId)) return; const o = this.P.get(e.pointerId), n = at(e), dx = n[0] - o[0], dy = n[1] - o[1]; moved += Math.abs(dx) + Math.abs(dy);
+      if (!this.P.has(e.pointerId)) { if (e.pointerType === "mouse") { const o = this.under(at(e)); if (o !== this.over) { this.over = o; this.stir(500); } } return; }
+      const o = this.P.get(e.pointerId), n = at(e), dx = n[0] - o[0], dy = n[1] - o[1]; moved += Math.abs(dx) + Math.abs(dy);
       if (this.P.size === 2) { const [d0, m0] = two(); this.P.set(e.pointerId, n); const [d1, m1] = two(); pan(m1[0] - m0[0], m1[1] - m0[1]); this.zoomTo(this.scale() * d1 / (d0 || 1), m1); return; }
       this.P.set(e.pointerId, n); pan(dx, dy); const dt = Math.max(4, e.timeStamp - when); when = e.timeStamp; this.speed = [this.speed[0] * .5 + dx / dt * .5, this.speed[1] * .5 + dy / dt * .5];
     };
+    c.onpointerleave = () => { if (this.over) { this.over = null; this.stir(500); } };
     c.onpointerup = c.onpointercancel = e => {
       this.P.delete(e.pointerId); this.stir(900); if (this.P.size) { moved = 99; return; }
       if (moved > 8 || e.type !== "pointerup") { if (!CALM && e.timeStamp - when < 60 && Math.hypot(...this.speed) > .08) this.vel = this.speed; return; }
       const p = at(e), now = performance.now(); if (now - tap < 300) { tap = 0; this.zt = clamp(this.scale() * 2.4, this.base, this.base * 34); this.za = p; this.wake(); return; } tap = now;
-      let j = -1, m = 28; for (let i = 0; i < PT.length; i++) { if (this.want[i] < .12) continue; const [x, y] = this.px(i), q = Math.hypot(x - p[0], y - p[1]) + GR[i] * 2 + (this.crW[i] ? -6 : 0); if (q < m) { m = q; j = i; } }
-      this.o.tap && this.o.tap(j);
+      // far away a finger covers many clubs: there a tap means the oblast
+      const o = this.under(p), j = this.scale() / this.base < 1.6 && o && this.ob !== o.ob && !this.mates ? -1 : club(p); this.o.tap && this.o.tap(j, o ? o.ob : null);
     };
-    c.onwheel = e => { e.preventDefault(); this.o.touch && this.o.touch(); this.fl = null; this.vel = null; this.za = at(e); this.zt = clamp((this.zt || this.scale()) * Math.pow(1.0022, -e.deltaY), this.base, this.base * 34); this.wake(); };
+    c.onwheel = e => { e.preventDefault(); this.fl = null; this.vel = null; this.za = at(e); this.zt = clamp((this.zt || this.scale()) * Math.pow(1.0022, -e.deltaY), this.base, this.base * 34); this.wake(); };
   }
 }
 
 /* a still picture of one edition: the clubs of its leagues */
 function mini(cv, depth) {
   const W = cv.clientWidth, H = cv.clientHeight, d = Math.min(devicePixelRatio || 1, 2); if (!W) return; cv.width = W * d; cv.height = H * d;
-  const g = cv.getContext("2d"), s = Math.min(W / FULL[2], H / FULL[3]), ox = (W - FULL[2] * s) / 2 - FULL[0] * s, oy = (H - FULL[3] * s) / 2 - FULL[1] * s; g.setTransform(d * s, 0, 0, d * s, d * ox, d * oy);
-  g.fillStyle = "rgba(60,126,250,.22)"; g.fill(LAND); g.lineWidth = 1.2 / s; g.strokeStyle = "rgba(136,186,255,.75)"; g.stroke(LAND); g.setTransform(d, 0, 0, d, 0, 0);
-  for (const i of DRAW) if (lv(D.cl[i]) <= depth) { const r = [2.4, 1.8, 1.4][GR[i]] * 5; g.drawImage(LAMP[GR[i]], PT[i][0] * s + ox - r, PT[i][1] * s + oy - r, r * 2, r * 2); }
+  const g = cv.getContext("2d"), s = Math.min((W - 8) / FULL[2], (H - 8) / FULL[3]), ox = (W - FULL[2] * s) / 2 - FULL[0] * s, oy = (H - FULL[3] * s) / 2 - FULL[1] * s; g.setTransform(d * s, 0, 0, d * s, d * ox, d * oy); land(g, s); g.setTransform(d, 0, 0, d, 0, 0);
+  for (const i of DRAW) if (lv(D.cl[i]) <= depth) { const r = [3, 2.2, 1.7][GR[i]]; g.drawImage(DOT[GR[i]], PT[i][0] * s + ox - r, PT[i][1] * s + oy - r, r * 2, r * 2); }
 }
 
-/* clubs of one region as a constellation: every club joined to the nearest one that is joined already */
-function stars(ob) {
-  const P = D.cl.map((c, i) => i).filter(i => D.cl[i][OB] === ob && lv(D.cl[i]) > 3).map(i => [...PT[i], GR[i]]); if (!P.length) return "";
-  const x0 = Math.min(...P.map(p => p[0])), x1 = Math.max(...P.map(p => p[0])), y0 = Math.min(...P.map(p => p[1])), y1 = Math.max(...P.map(p => p[1])), s = Math.min(92 / (x1 - x0 || 1), 62 / (y1 - y0 || 1), 2.2), Q = P.map(p => [54 + (p[0] - (x0 + x1) / 2) * s, 38 + (p[1] - (y0 + y1) / 2) * s, p[2]]), done = [Q[0]], rest = Q.slice(1); let path = "";
-  while (rest.length) { let b = [1e9]; rest.forEach((p, i) => done.forEach(q => { const d = (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2; if (d < b[0]) b = [d, i, q]; })); const p = rest.splice(b[1], 1)[0]; path += `M${b[2][0].toFixed(1)} ${b[2][1].toFixed(1)}L${p[0].toFixed(1)} ${p[1].toFixed(1)}`; done.push(p); }
-  return `<svg viewBox="0 0 108 76" aria-hidden="true"><path d="${path}" fill="none" stroke="currentColor" stroke-width=".8" opacity=".45"/>${Q.map(p => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${[2.4, 1.9, 1.4][p[2]]}" ${p[2] ? "" : 'class="top"'}/>`).join("")}</svg>`;
+/* one oblast: its shape and its clubs */
+function shape(ob) {
+  const r = REG.find(q => q.ob === ob); if (!r) return "";
+  const x = r.ring.map(p => p[0]), y = r.ring.map(p => p[1]), a = Math.min(...x), b = Math.min(...y), w = Math.max(...x) - a, h = Math.max(...y) - b, s = Math.min(96 / w, 72 / h), q = p => `${((p[0] - a - w / 2) * s + 50).toFixed(1)} ${((p[1] - b - h / 2) * s + 38).toFixed(1)}`;
+  const P = D.cl.map((c, i) => i).filter(i => D.cl[i][OB] === ob && lv(D.cl[i]) > 3);
+  return `<svg class="shape" viewBox="0 0 100 76" aria-hidden="true"><path d="M${r.ring.map(q).join("L")}Z"/>${P.map(i => { const [cx, cy] = q(PT[i]).split(" "); return `<circle cx="${cx}" cy="${cy}" r="${[1.7, 1.5, 1.1][GR[i]]}"/>`; }).join("")}</svg>`;
 }
